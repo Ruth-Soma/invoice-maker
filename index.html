@@ -37,6 +37,7 @@
   .stage { overflow: auto; padding: 32px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
   .stage-bar { width: min(210mm, 100%); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .bar-group { display: flex; gap: 8px; align-items: center; }
+  .bar-group + .bar-group { margin-left: auto; }
   .seg { display: flex; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
   .seg button { border: 0; background: transparent; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--muted); font-weight: 500; }
   .seg button:hover { color: var(--ink); }
@@ -221,10 +222,53 @@
   .inv-foot { margin-top: 22px; text-align: center; font-size: 11px; color: #999; }
   .ghost-text { color: #bbb; }
 
-  @media (max-width: 1100px) {
-    .app { grid-template-columns: 1fr; height: auto; }
-    .panel { height: 80vh; border-right: 0; }
-    .stage { padding: 16px; align-items: flex-start; }
+  /* quotation + proforma */
+  .inv-title h2.long { font-size: 24px; letter-spacing: .1em; }
+  .accept-sub { font-size: 12.5px; color: #555; margin: 4px 0 34px; }
+  .sign-row { display: grid; grid-template-columns: 1.3fr 1fr .8fr; gap: 24px; }
+  .sign { border-top: 1px solid #111; padding-top: 6px; font-size: 10.5px; color: #777; text-transform: uppercase; letter-spacing: .08em; }
+  .doc-badge { margin-left: 6px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; vertical-align: 1px; }
+
+  /* WhatsApp button */
+  .btn.wa { background: #1f9d55; border-color: #1f9d55; color: #fff; display: inline-flex; align-items: center; gap: 6px; }
+  .btn.wa:hover { filter: brightness(1.08); background: #1f9d55; }
+  .btn.wa svg { width: 15px; height: 15px; }
+  .btn:disabled { opacity: .6; cursor: progress; }
+
+  /* PDF rendering copy (off screen) */
+  .pdf-holder { position: fixed; top: 0; left: -10000px; width: 210mm; pointer-events: none; }
+  .pdf-mode { zoom: 1 !important; box-shadow: none !important; }
+  .pdf-mode .add-logo { display: none !important; }
+  .pdf-mode .inv-brand.editable { outline: none !important; }
+
+  /* ---------- phones and small windows ---------- */
+  .m-only { display: none !important; }
+  @media (max-width: 1100px) and (min-width: 761px) {
+    .app { grid-template-columns: 400px 1fr; }
+    .stage { padding: 20px; }
+  }
+  @media (max-width: 760px) {
+    .m-only { display: inline-flex !important; }
+    .d-only { display: none !important; }
+    .app { display: block; height: 100dvh; }
+    .panel { height: 100dvh; border-right: 0; }
+    .panel-head { padding: 10px 12px; }
+    .panel-head h1 { font-size: 15px; }
+    .stage { display: none; }
+    body.m-preview .panel { height: auto; }
+    body.m-preview .view { display: none !important; }
+    body.m-preview .stage { display: flex; height: calc(100dvh - 55px); padding: 12px; gap: 10px; }
+    .stage-bar { justify-content: center; }
+    .bar-group { flex-wrap: wrap; justify-content: center; }
+    .composer { padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); }
+    .composer input, .form-scroll input, .form-scroll select, .form-scroll textarea, .pay-form input { font-size: 16px; }
+    .msgs { padding: 14px 12px 8px; }
+    .msg { max-width: 92%; }
+    .chip { padding: 8px 14px; }
+    .form-scroll { padding: 4px 14px 32px; }
+    .history-row { grid-template-columns: 1fr; }
+    .row-btns { justify-content: flex-start; }
+    .h-amt { text-align: left; }
   }
 
   /* ---------- print ---------- */
@@ -248,6 +292,7 @@
       <div class="tabs">
         <button class="on" data-tab="chat">Chat</button>
         <button data-tab="form">Edit</button>
+        <button data-tab="preview" class="m-only">Preview</button>
       </div>
     </div>
 
@@ -310,15 +355,20 @@
         </details>
 
         <details class="section" open>
-          <summary>Invoice details</summary>
+          <summary>Document</summary>
           <div class="fields">
-            <div class="field"><label>Invoice number</label><input data-k="number"></div>
             <div class="row">
-              <div class="field"><label>Issue date</label><input type="date" data-k="date"></div>
-              <div class="field"><label>Due date</label><input type="date" data-k="due"></div>
+              <div class="field"><label>Type</label>
+                <select data-k="docType"><option value="invoice">Invoice</option><option value="proforma">Proforma invoice</option><option value="quote">Quotation</option></select>
+              </div>
+              <div class="field"><label>Number</label><input data-k="number"></div>
+            </div>
+            <div class="row">
+              <div class="field"><label>Date</label><input type="date" data-k="date"></div>
+              <div class="field"><label id="dueLabel">Due date</label><input type="date" data-k="due"></div>
             </div>
             <div class="field"><label>Notes</label><textarea data-k="notes"></textarea></div>
-            <div class="field" style="margin-top:4px"><label>Payments received</label>
+            <div class="field" id="paymentsField" style="margin-top:4px"><label>Payments received</label>
               <div id="payments"></div>
               <div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap">
                 <button class="btn small" id="addPayment" type="button">+ Record payment</button>
@@ -369,7 +419,7 @@
           <div class="fields">
             <input id="historySearch" placeholder="Search by number, client or business" style="margin-bottom:8px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
-              <div class="seg" id="historySeg"><button data-f="all">All</button><button data-f="unpaid">Unpaid</button><button data-f="paid">Paid</button></div>
+              <div class="seg" id="historySeg"><button data-f="all">All</button><button data-f="unpaid">Unpaid</button><button data-f="paid">Paid</button><button data-f="quotes">Quotes</button></div>
               <div class="hint" id="historyOwed" style="margin:0;text-align:right"></div>
             </div>
             <div id="history"></div>
@@ -393,8 +443,8 @@
   <main class="stage">
     <div class="stage-bar">
       <div class="bar-group">
-        <button class="btn small" id="logoBtn">Upload logo</button>
-        <div class="seg" id="headerSeg" title="What shows at the top of the invoice">
+        <button class="btn small d-only" id="logoBtn">Upload logo</button>
+        <div class="seg d-only" id="headerSeg" title="What shows at the top of the invoice">
           <button data-h="both">Logo + name</button><button data-h="logo">Logo only</button><button data-h="name">Name only</button>
         </div>
       </div>
@@ -402,7 +452,11 @@
         <div class="seg" id="docSeg" title="Every payment has its own receipt">
           <button data-d="invoice">Invoice</button><button data-d="receipt">Receipt</button>
         </div>
-        <button class="btn small" id="newBtn">New invoice</button>
+        <button class="btn small d-only" id="newBtn">New</button>
+        <button class="btn small wa" id="waBtn" title="Share on WhatsApp">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4.1A8 8 0 1 1 20 11.5z"/></svg>
+          WhatsApp
+        </button>
         <button class="btn small primary" id="printBtn">Download PDF</button>
       </div>
     </div>
@@ -471,16 +525,26 @@
     if (words.length === 1) return words[0].slice(0, 3).toUpperCase();
     return words.slice(0, 3).map(w => w[0]).join('').toUpperCase();
   };
-  const numberFor = (from, n) => `${(from.prefix || initials(from.name)).trim()}-${new Date().getFullYear()}-${String(n).padStart(3, '0')}`;
-  const nextNumber = from => {
+  // Invoice, proforma invoice or quotation. Each has its own numbering.
+  const DOC = {
+    invoice: { title: 'INVOICE', name: 'invoice', label: 'Invoice', prefix: '' },
+    proforma: { title: 'PROFORMA INVOICE', name: 'proforma invoice', label: 'Proforma', prefix: 'PF-' },
+    quote: { title: 'QUOTATION', name: 'quotation', label: 'Quote', prefix: 'QT-' },
+  };
+  const docTypeOf = i => (i && DOC[i.docType]) ? i.docType : 'invoice';
+  const isInvoice = i => docTypeOf(i) === 'invoice';
+  const counterKey = t => t === 'quote' ? 'counterQuote' : t === 'proforma' ? 'counterProforma' : 'counter';
+  const numberFor = (from, n, type = 'invoice') =>
+    `${DOC[type].prefix}${(from.prefix || initials(from.name)).trim()}-${new Date().getFullYear()}-${String(n).padStart(3, '0')}`;
+  const nextNumber = (from, type = docTypeOf(inv)) => {
     const biz = data.businesses[key(from.name)];
-    return numberFor(from, ((biz && biz.counter) || 0) + 1);
+    return numberFor(from, ((biz && biz[counterKey(type)]) || 0) + 1, type);
   };
 
   const newInvoice = () => {
     const date = todayISO();
     return {
-      id: null, number: '', autoNumber: true, date, due: addDays(date, 14), currency: 'NGN',
+      id: null, docType: 'invoice', number: '', autoNumber: true, date, due: addDays(date, 14), currency: 'NGN',
       from: blankFrom(), to: blankTo(), items: [], discount: '', taxRate: '', shipping: '', notes: '', paid: false, payments: [],
     };
   };
@@ -524,8 +588,8 @@
   /* ---------- payments: deposits, part payments, full payment ---------- */
   const r2 = n => Math.round(n * 100) / 100;
   const paidSum = i => r2((i.payments || []).reduce((s, p) => s + num(p.amount), 0));
-  const balanceOf = i => Math.max(0, r2(totals(i).total - paidSum(i)));
-  const statusOf = i => paidSum(i) <= 0 ? 'unpaid' : balanceOf(i) <= 0.005 ? 'paid' : 'part';
+  const balanceOf = i => isInvoice(i) ? Math.max(0, r2(totals(i).total - paidSum(i))) : 0;
+  const statusOf = i => !isInvoice(i) ? 'quote' : paidSum(i) <= 0 ? 'unpaid' : balanceOf(i) <= 0.005 ? 'paid' : 'part';
   // keep the flat paid / paidOn / paidVia fields in step with the payment list
   const syncPaid = i => {
     i.payments ||= [];
@@ -549,6 +613,8 @@
   };
   const methodWord = m => /^[A-Z]{2,5}$/.test(m || '') ? m : String(m || 'bank transfer').toLowerCase();
 
+  const isPhone = () => matchMedia('(max-width: 760px)').matches;
+  const poss = n => /s$/i.test(n || '') ? `${n}'` : `${n}'s`;   // Chioma Events' / Kemi's
   const toast = msg => { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2000); };
   let draftTimer;
   const saveDraft = () => { clearTimeout(draftTimer); draftTimer = setTimeout(() => { data.draft = inv; persist(); }, 200); };
@@ -568,7 +634,12 @@
   const rememberBusiness = () => {
     const k = key(inv.from.name); if (!k) return;
     const prev = data.businesses[k] || {};
-    data.businesses[k] = { ...clone(inv.from), currency: inv.currency, counter: Math.max(prev.counter || 0, inv.from.counter || 0) };
+    data.businesses[k] = {
+      ...clone(inv.from), currency: inv.currency,
+      counter: Math.max(prev.counter || 0, inv.from.counter || 0),
+      counterQuote: Math.max(prev.counterQuote || 0, inv.from.counterQuote || 0),
+      counterProforma: Math.max(prev.counterProforma || 0, inv.from.counterProforma || 0),
+    };
     data.lastBusiness = inv.from.name; persist(); fillLists();
   };
   const rememberClient = () => {
@@ -664,6 +735,12 @@
          <div class="t-row"><span>This payment</span><span>−${money(amt)}</span></div>
          <div class="t-row t-grand"><span>Balance due</span><span>${money(after)}</span></div>`;
     const dueBy = inv.due && inv.due !== inv.date ? ` by ${fmtDate(inv.due)}` : '';
+    const dt = docTypeOf(inv);
+    const quoteBlock = `<div class="pay">
+        <div class="pay-title">Accept this quotation</div>
+        <div class="accept-sub">Prices are valid until ${esc(fmtDate(inv.due))}.</div>
+        <div class="sign-row"><div class="sign">Accepted by</div><div class="sign">Signature</div><div class="sign">Date</div></div>
+      </div>`;
 
     paper.innerHTML = `
       <div class="inv-top">
@@ -675,22 +752,26 @@
           ${bizMeta ? `<div class="inv-bizmeta">${esc(bizMeta)}</div>` : ''}
         </div>
         <div class="inv-title">
-          <h2>${rc ? 'RECEIPT' : 'INVOICE'}</h2>
+          <h2 class="${!rc && dt === 'proforma' ? 'long' : ''}">${rc ? 'RECEIPT' : DOC[dt].title}</h2>
           <div class="num">${esc(rc ? receiptNo(inv, k) : inv.number) || '&nbsp;'}</div>
           ${rc && inv.number ? `<div class="for">For invoice ${esc(inv.number)}</div>` : ''}
+          ${!rc && inv.fromDoc ? `<div class="for">From ${esc(inv.fromDoc)}</div>` : ''}
           ${stamp ? `<div class="paid-stamp${stampPart ? ' part' : ''}">${stamp}</div>` : ''}
         </div>
       </div>
       <div class="inv-meta">
         <div>
-          <div class="label">${rc ? 'Received from' : 'Bill to'}</div>
+          <div class="label">${rc ? 'Received from' : dt === 'quote' ? 'Prepared for' : 'Bill to'}</div>
           <div class="billto-name">${esc(t.name) || '<span class="ghost-text">Client</span>'}</div>
           ${toMeta ? `<div class="billto-meta">${esc(toMeta)}</div>` : ''}
         </div>
         <dl class="dates">${rc ? `
           <dt>Paid on</dt><dd>${esc(fmtDate(pm.date))}</dd>
           <dt>Method</dt><dd>${esc(pm.method || 'Bank transfer')}</dd>
-          <dt>Amount paid</dt><dd>${money(amt)}</dd>` : `
+          <dt>Amount paid</dt><dd>${money(amt)}</dd>` : dt !== 'invoice' ? `
+          <dt>Date</dt><dd>${esc(fmtDate(inv.date))}</dd>
+          <dt>Valid until</dt><dd>${esc(fmtDate(inv.due))}</dd>
+          <dt>Total</dt><dd>${money(total)}</dd>` : `
           <dt>Issued</dt><dd>${esc(fmtDate(inv.date))}</dd>
           <dt>Due</dt><dd>${esc(dueLabel)}</dd>
           <dt>Amount due</dt><dd>${money(bal)}</dd>`}
@@ -724,13 +805,15 @@
           </div>
         </div>
         ${full ? '' : `<div style="margin-top:22px">${payBlock('Pay the balance only to:')}</div>`}
-      </div>` : `<div class="pay">${payBlock(status === 'part' ? 'Pay the balance only to:' : 'Pay only to:')}</div>`}
+      </div>` : dt === 'quote' ? quoteBlock : `<div class="pay">${payBlock(status === 'part' ? 'Pay the balance only to:' : 'Pay only to:')}</div>`}
       <div class="inv-foot">${esc(f.name)}${f.email ? ' · ' + esc(f.email) : ''}</div>`;
     $('#logoBtn').textContent = f.logo ? 'Change logo' : 'Upload logo';
     $$('#headerSeg button').forEach(b => b.classList.toggle('on', b.dataset.h === mode));
     $('#docSeg').style.display = pays.length ? '' : 'none';
     $$('#docSeg button').forEach(b => b.classList.toggle('on', b.dataset.d === (rc ? 'receipt' : 'invoice')));
     $('#printBtn').textContent = rc ? 'Download receipt' : 'Download PDF';
+    $('#paymentsField').style.display = dt === 'invoice' ? '' : 'none';
+    $('#dueLabel').textContent = dt === 'invoice' ? 'Due date' : 'Valid until';
     $('#paySummary').textContent = pays.length ? `Paid ${money(paidAll)} of ${money(total)} · ${bal > 0 ? `${money(bal)} left` : 'paid in full'}` : '';
   };
 
@@ -775,7 +858,7 @@
     attach.classList.toggle('show', !!o.file);
     input.placeholder = o.placeholder || 'Type your answer…';
     input.value = o.prefill || '';
-    input.focus();
+    if (!isPhone()) input.focus();
     return new Promise(resolve => { pending = { resolve, o, flow: my }; });
   };
   const answer = (value, label, html) => {
@@ -852,7 +935,7 @@
 
   const askContact = async () => {
     const f = inv.from;
-    f.address = await ask(`What's ${f.name}'s address?`, { skip: true, prefill: f.address, placeholder: 'Street, city' }); update();
+    f.address = await ask(`What's ${poss(f.name)} address?`, { skip: true, prefill: f.address, placeholder: 'Street, city' }); update();
     f.email = await ask('Business email?', { skip: true, prefill: f.email, placeholder: 'you@business.com' }); update();
     f.phone = await ask('Phone number?', { skip: true, prefill: f.phone }); update();
   };
@@ -930,7 +1013,7 @@
       if (a === 'Business name') {
         const old = key(inv.from.name);
         const n = await ask('New business name?', { prefill: inv.from.name });
-        if (n && key(n) !== old) { const saved = data.businesses[old]; delete data.businesses[old]; inv.from.name = n; if (saved) inv.from.counter = saved.counter; }
+        if (n && key(n) !== old) { const saved = data.businesses[old]; delete data.businesses[old]; inv.from.name = n; if (saved) Object.assign(inv.from, { counter: saved.counter, counterQuote: saved.counterQuote, counterProforma: saved.counterProforma }); }
         update();
       }
     }
@@ -968,8 +1051,18 @@
 
   const askClientDetails = async () => {
     const t = inv.to;
-    t.address = await ask(`${t.name}'s address?`, { skip: true, prefill: t.address }); update();
-    t.email = await ask(`${t.name}'s email?`, { skip: true, prefill: t.email }); update();
+    t.address = await ask(`${poss(t.name)} address?`, { skip: true, prefill: t.address }); update();
+    t.email = await ask(`${poss(t.name)} email?`, { skip: true, prefill: t.email }); update();
+    t.phone = await ask(`${poss(t.name)} WhatsApp number?`, { skip: true, prefill: t.phone, placeholder: 'e.g. 0803 123 4567', tip: 'So you can send it to them in one tap.' }); update();
+  };
+
+  const stepDocType = async () => {
+    const a = await ask('What are you making?', {
+      chips: [{ label: 'Invoice', value: 'invoice', main: true }, { label: 'Proforma invoice', value: 'proforma' }, { label: 'Quotation', value: 'quote' }],
+      placeholder: 'Pick one above',
+    });
+    inv.docType = DOC[a] ? a : /quot/i.test(a) ? 'quote' : /pro/i.test(a) ? 'proforma' : 'invoice';
+    update();
   };
 
   const stepClient = async () => {
@@ -1050,8 +1143,11 @@
     inv.shipping = n === '' ? '' : String(n); update();
   };
   const stepDue = async () => {
+    const quoteLike = !isInvoice(inv);
     while (true) {
-      const a = await ask('When is payment due?', { chips: ['On receipt', '7 days', '14 days', '30 days'], placeholder: 'Or a number of days' });
+      const a = await ask(quoteLike ? 'How long is this valid for?' : 'When is payment due?', {
+        chips: quoteLike ? ['7 days', '14 days', '30 days'] : ['On receipt', '7 days', '14 days', '30 days'], placeholder: 'Or a number of days',
+      });
       if (a === 'On receipt') { inv.due = inv.date; break; }
       const n = parseInt(a, 10); if (isFinite(n) && n >= 0) { inv.due = addDays(inv.date, n); break; }
       bot('Pick one of the options, or type a number of days.');
@@ -1069,12 +1165,13 @@
     syncPaid(inv);
     rememberBusiness(); rememberClient();
     const biz = data.businesses[key(inv.from.name)];
-    if (!inv.number) inv.number = numberFor(biz, (biz.counter || 0) + 1);
+    const type = docTypeOf(inv), ck = counterKey(type);
+    if (!inv.number) inv.number = numberFor(biz, (biz[ck] || 0) + 1, type);
     if (!inv.id) {
       inv.id = uid(); inv.savedAt = new Date().toISOString();
       const m = inv.number.match(/-(\d+)$/);
-      if (m) biz.counter = Math.max(biz.counter || 0, parseInt(m[1], 10));
-      inv.from.counter = biz.counter;
+      if (m) biz[ck] = Math.max(biz[ck] || 0, parseInt(m[1], 10));
+      inv.from[ck] = biz[ck];
     }
     inv.updatedAt = new Date().toISOString();
     const ix = data.invoices.findIndex(x => x.id === inv.id);
@@ -1083,13 +1180,140 @@
     return true;
   };
 
-  const download = (kind) => {
-    if (kind) docView = kind;
+  /* ---------- PDF file ---------- */
+  const pdfName = () => `${isReceipt() ? `Receipt ${receiptNo(inv, rcIndex())}` : (inv.number || 'Invoice')} ${inv.to.name || ''}`
+    .replace(/[\\/:*?"<>|]/g, '').replace(/\s+/g, ' ').trim() + '.pdf';
+  const loadScript = src => new Promise((res, rej) => {
+    const el = document.createElement('script'); el.src = src;
+    el.onload = res; el.onerror = () => { el.remove(); rej(new Error(src)); };
+    document.head.appendChild(el);
+  });
+  // The PDF tools ship in /vendor; a single downloaded index.html falls back to the CDN
+  let pdfLibs = null;
+  const loadPdfLibs = () => pdfLibs ||= (async () => {
+    const libs = [
+      ['html2canvas', 'vendor/html2canvas.min.js', 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'],
+      ['jspdf', 'vendor/jspdf.umd.min.js', 'https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js'],
+    ];
+    for (const [g, local, cdn] of libs) {
+      if (window[g]) continue;
+      try { await loadScript(local); } catch { await loadScript(cdn); }
+    }
+    if (!window.html2canvas || !window.jspdf) throw new Error('PDF tools did not load');
+  })().catch(e => { pdfLibs = null; throw e; });
+
+  // Draw the page to an A4 PDF. Results are cached so Share can reuse them instantly.
+  const pdfCache = { key: '', blob: null, p: null, pk: '' };
+  const docKey = () => JSON.stringify([inv, docView, rcIndex()]);
+  const makePdfBlob = () => {
+    const k = docKey();
+    if (pdfCache.key === k && pdfCache.blob) return Promise.resolve(pdfCache.blob);
+    if (pdfCache.p && pdfCache.pk === k) return pdfCache.p;
+    const p = (async () => {
+      await loadPdfLibs();
+      render();
+      const holder = document.createElement('div'); holder.className = 'pdf-holder';
+      const copy = $('#paper').cloneNode(true);
+      copy.removeAttribute('id'); copy.style.zoom = ''; copy.classList.add('pdf-mode');
+      holder.appendChild(copy); document.body.appendChild(holder);
+      try {
+        const canvas = await window.html2canvas(copy, { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true, windowWidth: 1200 });
+        const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true });
+        const pageH = canvas.width * 297 / 210;
+        const pages = Math.max(1, Math.ceil((canvas.height - 6) / pageH));
+        for (let i = 0; i < pages; i++) {
+          const h = Math.min(pageH, canvas.height - i * pageH);
+          const slice = document.createElement('canvas'); slice.width = canvas.width; slice.height = Math.ceil(h);
+          const ctx = slice.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, slice.width, slice.height);
+          ctx.drawImage(canvas, 0, i * pageH, canvas.width, h, 0, 0, canvas.width, h);
+          if (i) pdf.addPage();
+          pdf.addImage(slice.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, h * 210 / canvas.width);
+        }
+        pdf.setProperties({ title: pdfName().replace(/\.pdf$/, '') });
+        const blob = pdf.output('blob');
+        pdfCache.key = k; pdfCache.blob = blob;
+        return blob;
+      } finally { holder.remove(); }
+    })();
+    pdfCache.p = p; pdfCache.pk = k;
+    p.finally(() => { if (pdfCache.p === p) pdfCache.p = null; }).catch(() => {});
+    return p;
+  };
+  const warmPdf = () => { if (inv.from.name && isPhone()) setTimeout(() => makePdfBlob().catch(() => {}), 250); };
+  const saveBlob = (blob, name) => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  const printDoc = () => {
+    const prev = document.title; document.title = pdfName().replace(/\.pdf$/, '');
+    window.print(); setTimeout(() => { document.title = prev; }, 600);
+  };
+  let pdfBusy = false;
+  const download = async (kind) => {
+    if (kind) { docView = kind; render(); }
     if (!saveInvoice()) { toast('Add your business first'); return; }
-    const prev = document.title;
-    document.title = (isReceipt() ? `Receipt ${receiptNo(inv, rcIndex())} ${inv.to.name || ''}` : `${inv.number} ${inv.to.name || ''}`).trim();
-    window.print();
-    setTimeout(() => { document.title = prev; }, 600);
+    if (pdfBusy) return; pdfBusy = true;
+    const btn = $('#printBtn'); btn.textContent = 'Preparing PDF…'; btn.disabled = true;
+    try { saveBlob(await makePdfBlob(), pdfName()); toast('PDF downloaded'); }
+    catch (e) { console.warn(e); toast('Couldn’t make the file here, opening print instead'); printDoc(); }
+    finally { pdfBusy = false; btn.disabled = false; render(); }
+  };
+
+  /* ---------- WhatsApp ---------- */
+  // 0803 123 4567 -> 2348031234567
+  const waNumber = v => {
+    let d = String(v || '').replace(/\D/g, '');
+    if (d.startsWith('0') && d.length === 11) d = '234' + d.slice(1);
+    return d.length >= 10 ? d : '';
+  };
+  const shareText = () => {
+    const f = inv.from, t = inv.to, dt = docTypeOf(inv), { total } = totals();
+    const banks = (f.banks || []).filter(b => !b.off && hasBank(b))
+      .map(b => `${b.bankName ? b.bankName + ' ' : ''}${b.accountNumber || b.iban} (${b.accountName || f.name})`);
+    const payLines = banks.length ? ['', 'Pay only to:', ...banks, `Reference: ${inv.number}`] : [];
+    const L = [t.name ? `Hello ${t.name},` : 'Hello,', ''];
+    if (isReceipt()) {
+      const k = rcIndex(), pm = inv.payments[k];
+      const before = inv.payments.slice(0, k).reduce((s2, x) => s2 + num(x.amount), 0);
+      const after = Math.max(0, r2(total - before - num(pm.amount)));
+      L.push(`Thank you for your payment of ${money(num(pm.amount))} on ${fmtDate(pm.date)}. Here is your receipt ${receiptNo(inv, k)} from ${f.name}.`);
+      if (after > 0) L.push(`Balance still due: ${money(after)}${inv.due && inv.due !== inv.date ? ` by ${fmtDate(inv.due)}` : ''}.`, ...payLines);
+    } else if (dt === 'quote') {
+      L.push(`Here is quotation ${inv.number} from ${f.name}.`, `Total: ${money(total)}, valid until ${fmtDate(inv.due)}.`);
+    } else if (dt === 'proforma') {
+      L.push(`Here is proforma invoice ${inv.number} from ${f.name}.`, `Total: ${money(total)}, valid until ${fmtDate(inv.due)}.`, ...payLines);
+    } else {
+      const bal = balanceOf(inv);
+      if (bal <= 0) L.push(`Here is invoice ${inv.number} from ${f.name}. It is paid in full (${money(total)}).`);
+      else {
+        L.push(`Here is invoice ${inv.number} from ${f.name}.`,
+          `${bal < total ? `Balance due: ${money(bal)} of ${money(total)}` : `Amount due: ${money(bal)}`}${inv.due && inv.due !== inv.date ? `, due ${fmtDate(inv.due)}.` : ', due on receipt.'}`,
+          ...payLines);
+      }
+    }
+    L.push('', 'Thank you.');
+    return L.join('\n');
+  };
+  // Phones: share sheet with the PDF attached. Computers: download the PDF and open WhatsApp with the message.
+  const shareWhatsApp = async () => {
+    if (!saveInvoice()) { toast('Add your business first'); return; }
+    const touch = matchMedia('(pointer: coarse)').matches;
+    const win = touch ? null : window.open('', '_blank');   // open now so pop-up blockers allow it
+    const text = shareText(), name = pdfName();
+    let file = null;
+    try { file = new File([await makePdfBlob()], name, { type: 'application/pdf' }); } catch (e) { console.warn(e); }
+    if (touch && file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], text }); return; }
+      catch (e) {
+        if (e.name === 'AbortError') return;
+        if (e.name === 'NotAllowedError') { toast('Ready. Tap WhatsApp again to share.'); return; }
+      }
+    }
+    if (file) saveBlob(file, name);
+    const url = `https://wa.me/${waNumber(inv.to.phone)}?text=${encodeURIComponent(text)}`;
+    if (win) win.location.href = url; else window.open(url, '_blank');
+    toast(file ? 'PDF downloaded. Attach it in the WhatsApp chat.' : 'Opening WhatsApp');
   };
 
   // Payment questions
@@ -1119,8 +1343,44 @@
     }
   };
 
-  const finish = async () => {
+  // Quotations and proforma invoices: no payments, but they can become an invoice
+  const convertToInvoice = () => {
     saveInvoice();
+    const src = inv, fresh = newInvoice();
+    Object.assign(fresh, {
+      docType: 'invoice', from: clone(src.from), to: clone(src.to), items: clone(src.items),
+      discount: src.discount, taxRate: src.taxRate, shipping: src.shipping, notes: src.notes, currency: src.currency, fromDoc: src.number,
+    });
+    fresh.number = nextNumber(fresh.from, 'invoice');
+    inv = fresh; saveInvoice();
+    const x = data.invoices.find(i => i.id === src.id);
+    if (x) { x.convertedTo = inv.number; persist(); renderHistory(); }
+    docView = 'invoice'; rcIdx = -1; syncForm(); render();
+  };
+  const finishQuote = async () => {
+    saveInvoice(); warmPdf();
+    const d = DOC[docTypeOf(inv)];
+    let text = inv.convertedTo ? `${inv.number} was turned into invoice ${inv.convertedTo}.`
+      : `Your ${d.name} ${inv.number} for ${inv.to.name} is ready. Total: ${money(totals().total)}.`;
+    while (true) {
+      const chips = [{ label: 'Download PDF', value: 'pdf', main: true }, { label: 'Share on WhatsApp', value: 'wa' }];
+      if (isPhone()) chips.push({ label: 'Preview', value: 'preview' });
+      if (!inv.convertedTo) chips.push({ label: 'Convert to invoice', value: 'convert' });
+      chips.push({ label: 'Change something', value: 'change' }, { label: 'Start something new', value: 'new' });
+      const a = await ask(text, { tip: 'It’s saved.', chips, placeholder: 'Pick an option above' });
+      if (a === 'pdf') { await download(); text = 'Done. Anything else?'; }
+      else if (a === 'wa') { await shareWhatsApp(); text = 'Anything else?'; }
+      else if (a === 'preview') { showTab('preview'); text = 'Anything else?'; }
+      else if (a === 'convert') { const from = inv.number; convertToInvoice(); return resumeChatAtFinish(`Done. ${from} is now invoice ${inv.number}.`); }
+      else if (a === 'new') return startChat(true);
+      else if (a === 'change') { await changeMenu(); saveInvoice(); text = `Updated. Total is now ${money(totals().total)}.`; }
+      else text = 'Pick one of the options below.';
+    }
+  };
+
+  const finish = async () => {
+    if (!isInvoice(inv)) return finishQuote();
+    saveInvoice(); warmPdf();
     const st0 = statusOf(inv);
     let text = st0 === 'paid' ? `${inv.number} for ${inv.to.name} is paid in full (${money(totals().total)}). You can download the receipt.`
       : st0 === 'part' ? `${inv.number} for ${inv.to.name}: ${money(paidSum(inv))} paid, ${money(balanceOf(inv))} still due.`
@@ -1130,15 +1390,19 @@
       const chips = [];
       if (n) chips.push({ label: n > 1 ? 'Download a receipt' : 'Download receipt', value: 'receipt', main: true });
       chips.push({ label: n ? 'Download invoice' : 'Download PDF', value: 'pdf', main: !n });
+      chips.push({ label: 'Share on WhatsApp', value: 'wa' });
+      if (isPhone()) chips.push({ label: 'Preview', value: 'preview' });
       if (st !== 'paid') chips.push({ label: n ? 'Record another payment' : 'Record payment or deposit', value: 'record' });
       chips.push({ label: 'Change something', value: 'change' });
       if (n) chips.push({ label: 'Undo last payment', value: 'undo' });
       chips.push({ label: 'New invoice', value: 'new' });
       const a = await ask(text, {
-        tip: 'It’s saved. Downloading opens the print window: choose "Save as PDF".',
+        tip: 'It’s saved.',
         chips, placeholder: 'Pick an option above',
       });
-      if (a === 'pdf') { download('invoice'); text = 'Done. Anything else?'; }
+      if (a === 'pdf') { await download('invoice'); text = 'Done. Anything else?'; }
+      else if (a === 'wa') { await shareWhatsApp(); text = 'Anything else?'; }
+      else if (a === 'preview') { showTab('preview'); text = 'Anything else?'; }
       else if (a === 'receipt') {
         rcIdx = -1;
         if (n > 1) {
@@ -1148,7 +1412,7 @@
           });
           const i = parseInt(String(c).slice(3), 10); if (i >= 0 && i < n) rcIdx = i;
         }
-        download('receipt'); text = 'Done. Anything else?';
+        await download('receipt'); text = 'Done. Anything else?';
       }
       else if (a === 'record') {
         const amount = await askAmount();
@@ -1175,7 +1439,7 @@
 
   const changeMenu = async () => {
     const a = await ask('What do you want to change?', {
-      chips: ['Logo', 'Bank accounts', 'Business details', 'Switch business', 'Client', 'Add items', 'Redo items', 'Discount', 'VAT', 'Shipping', 'Due date', 'Notes', 'Invoice number'],
+      chips: ['Logo', 'Bank accounts', 'Business details', 'Switch business', 'Client', 'Add items', 'Redo items', 'Discount', 'VAT', 'Shipping', isInvoice(inv) ? 'Due date' : 'Valid until', 'Notes', 'Number'],
     });
     if (a === 'Logo') { await askLogo(); rememberBusiness(); }
     else if (a === 'Bank accounts') { await manageBanks(); rememberBusiness(); await chooseBanks(); }
@@ -1187,9 +1451,9 @@
     else if (a === 'Discount') await stepDiscount();
     else if (a === 'VAT') await stepTax();
     else if (a === 'Shipping') await stepShipping();
-    else if (a === 'Due date') await stepDue();
+    else if (a === 'Due date' || a === 'Valid until') await stepDue();
     else if (a === 'Notes') await stepNotes();
-    else if (a === 'Invoice number') { inv.number = await ask('Invoice number?', { prefill: inv.number }); inv.autoNumber = false; update(); }
+    else if (a === 'Number') { inv.number = await ask('What number should it have?', { prefill: inv.number }); inv.autoNumber = false; update(); }
   };
 
   const startChat = async (fresh) => {
@@ -1200,7 +1464,7 @@
     const returning = Object.keys(data.businesses).length > 0;
 
     if (!fresh && hasDraft) {
-      const a = await ask(`Welcome back. You have an unfinished invoice${inv.to.name ? ` for ${inv.to.name}` : ''}.`, {
+      const a = await ask(`Welcome back. You have an unfinished ${DOC[docTypeOf(inv)].name}${inv.to.name ? ` for ${inv.to.name}` : ''}.`, {
         chips: [{ label: 'Continue it', value: 'go', main: true }, { label: 'Start a new one', value: 'new' }],
       });
       if (a === 'new') return startChat(true);
@@ -1209,6 +1473,7 @@
       return finish();
     }
     if (returning && !fresh) bot('Welcome back 👋');
+    await stepDocType();
     await stepBusiness();
     await stepClient();
     await stepItems();
@@ -1237,6 +1502,11 @@
     const el = e.target, k = el.dataset && el.dataset.k; if (!k) return;
     set(inv, k, el.type === 'checkbox' ? el.checked : el.value);
     if (k === 'number') inv.autoNumber = false;
+    if (k === 'docType') {
+      if (inv.payments.length && el.value !== 'invoice') { inv.docType = 'invoice'; toast('Remove the payments first'); }
+      else if (inv.autoNumber && !inv.id && inv.from.name) inv.number = nextNumber(inv.from);
+      syncForm();
+    }
     if (k === 'from.name') {
       const biz = data.businesses[key(el.value)];
       if (biz) { inv.from = clone(biz); inv.currency = biz.currency || inv.currency; if (inv.autoNumber && !inv.id) inv.number = nextNumber(inv.from); syncForm(); }
@@ -1400,7 +1670,7 @@
     const q = key($('#historySearch').value);
     const list = data.invoices.filter(x =>
       (!q || key(`${x.number} ${x.to.name} ${x.from.name}`).includes(q)) &&
-      (historyFilter === 'all' || (historyFilter === 'paid') === (statusOf(x) === 'paid')));
+      (historyFilter === 'all' || (historyFilter === 'quotes' ? !isInvoice(x) : isInvoice(x) && (historyFilter === 'paid') === (statusOf(x) === 'paid'))));
     // what is still owed, per currency
     const owed = {};
     data.invoices.forEach(x => { const b = balanceOf(x); if (b > 0) owed[x.currency] = (owed[x.currency] || 0) + b; });
@@ -1410,6 +1680,13 @@
     $$('#historySeg button').forEach(b => b.classList.toggle('on', b.dataset.f === historyFilter));
     $('#history').innerHTML = list.length ? list.map(x => {
       const st = statusOf(x), cur = x.currency;
+      if (!isInvoice(x)) return `
+      <div class="history-row" data-id="${x.id}">
+        <div><div class="h-title">${esc(x.number)} · ${esc(x.to.name || 'No client')}<span class="doc-badge">${DOC[docTypeOf(x)].label}</span></div>
+             <div class="h-sub">${esc(x.from.name)} · ${esc(fmtDate(x.date))} · ${x.convertedTo ? `invoiced as ${esc(x.convertedTo)}` : `valid until ${esc(fmtDate(x.due))}`}</div></div>
+        <div><div class="h-amt">${money(totals(x).total, cur)}</div>
+             <div class="row-btns">${x.convertedTo ? '' : `<button class="rc-btn" data-convert="${x.id}" title="Turn this into an invoice">Make invoice</button>`}</div></div>
+      </div>`;
       const sub = st === 'paid' && x.paidOn ? ` · paid ${esc(fmtDate(x.paidOn))}`
         : st === 'part' ? ` · <span class="part">${money(paidSum(x), cur)} paid, ${money(balanceOf(x), cur)} left</span>` : '';
       return `
@@ -1442,39 +1719,49 @@
     if (pay) { const x = data.invoices.find(i => i.id === pay.dataset.pay); if (x) togglePaid(x); return; }
     const addp = e.target.closest('[data-addpay]');
     if (addp) { const x = data.invoices.find(i => i.id === addp.dataset.addpay); if (x) openPayModal(x); return; }
+    const cv = e.target.closest('[data-convert]');
+    if (cv) { const x = data.invoices.find(i => i.id === cv.dataset.convert); if (x) convertFrom(x); return; }
     const rcb = e.target.closest('[data-rc]');
     if (rcb) { const x = data.invoices.find(i => i.id === rcb.dataset.rc); if (x) openReceipt(x); return; }
     const row = e.target.closest('.history-row'); if (!row) return;
     const x = data.invoices.find(i => i.id === row.dataset.id); if (!x) return;
     const st = statusOf(x), cur = x.currency;
-    const stTxt = st === 'paid' ? 'Paid' : st === 'part' ? `${money(paidSum(x), cur)} paid, ${money(balanceOf(x), cur)} left` : 'Unpaid';
+    const stTxt = st === 'quote' ? (x.convertedTo ? `Invoiced as ${x.convertedTo}` : `${DOC[docTypeOf(x)].label}, valid until ${fmtDate(x.due)}`)
+      : st === 'paid' ? 'Paid' : st === 'part' ? `${money(paidSum(x), cur)} paid, ${money(balanceOf(x), cur)} left` : 'Unpaid';
     openModal(x.number, `${x.to.name || 'No client'} · ${money(totals(x).total, cur)} · ${stTxt}`, [
       ['Open', 'primary', () => { inv = clone(x); syncPaid(inv); docView = 'invoice'; rcIdx = -1; data.draft = inv; persist(); syncForm(); render(); resumeChatAtFinish(); }],
+      ...(st === 'quote' && !x.convertedTo ? [['Convert to invoice', '', () => convertFrom(x)]] : []),
       ...(x.payments.length ? [['Download latest receipt', '', () => openReceipt(x)]] : []),
-      ...(st !== 'paid' ? [['Record payment or deposit', '', () => openPayModal(x)], ['Mark as paid in full', '', () => recordPayment(x, fullPayment(x))]] : []),
+      ...(st === 'unpaid' || st === 'part' ? [['Record payment or deposit', '', () => openPayModal(x)], ['Mark as paid in full', '', () => recordPayment(x, fullPayment(x))]] : []),
       ...(x.payments.length ? [[x.payments.length > 1 ? `Mark as unpaid (removes ${x.payments.length} payments)` : 'Mark as unpaid', '', () => clearPayments(x)]] : []),
-      ['Duplicate as new invoice', '', () => {
+      ['Duplicate', '', () => {
         const fresh = newInvoice();
         const biz = data.businesses[key(x.from.name)];
-        Object.assign(fresh, { from: biz ? clone(biz) : clone(x.from), to: clone(x.to), items: clone(x.items), discount: x.discount, taxRate: x.taxRate, shipping: x.shipping, notes: x.notes, currency: x.currency });
-        fresh.number = nextNumber(fresh.from);
+        Object.assign(fresh, { docType: docTypeOf(x), from: biz ? clone(biz) : clone(x.from), to: clone(x.to), items: clone(x.items), discount: x.discount, taxRate: x.taxRate, shipping: x.shipping, notes: x.notes, currency: x.currency });
+        fresh.number = nextNumber(fresh.from, fresh.docType);
         inv = fresh; data.draft = inv; persist(); syncForm(); render(); resumeChatAtFinish(); toast('Copied into a new invoice');
       }],
-      ['Delete', 'danger', () => openModal(`Delete ${x.number}?`, 'This removes the invoice and its payments from this browser. It can\u2019t be undone.', [
+      ['Delete', 'danger', () => openModal(`Delete ${x.number}?`, 'This removes it, and any payments on it, from this browser. It can\u2019t be undone.', [
         ['Delete invoice', 'danger', () => { data.invoices = data.invoices.filter(i => i.id !== x.id); if (inv.id === x.id) inv.id = null; persist(); renderHistory(); toast('Deleted'); }],
         ['Cancel', 'ghost', () => {}],
       ])],
       ['Cancel', 'ghost', () => {}],
     ]);
   });
+  const convertFrom = x => {
+    inv = clone(x); syncPaid(inv); data.draft = inv;
+    const from = inv.number; convertToInvoice();
+    showTab('chat'); resumeChatAtFinish(`Done. ${from} is now invoice ${inv.number}.`);
+    toast(`Invoice ${inv.number} created`);
+  };
   // Open a paid invoice as its receipt and start the download
   const openReceipt = (x, k = -1) => {
     inv = clone(x); syncPaid(inv); data.draft = inv; docView = 'receipt'; rcIdx = k; persist(); syncForm(); render(); resumeChatAtFinish();
     setTimeout(() => download('receipt'), 50);
   };
-  const resumeChatAtFinish = () => {
+  const resumeChatAtFinish = (msg) => {
     flow++; pending = null; msgs.innerHTML = '';
-    bot(`Opened ${inv.number || 'invoice'} for ${inv.to.name || 'a client'}.`);
+    bot(msg || `Opened ${inv.number || 'invoice'} for ${inv.to.name || 'a client'}.`);
     finish();
   };
 
@@ -1490,7 +1777,7 @@
   $('#modalBg').addEventListener('click', e => { if (e.target.id === 'modalBg') $('#modalBg').classList.remove('show'); });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { $('#modalBg').classList.remove('show'); $('#payBg').classList.remove('show'); }
-    if ((e.metaKey || e.ctrlKey) && e.key === 'p') { e.preventDefault(); download(); }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'p') { e.preventDefault(); if (saveInvoice()) printDoc(); }
   });
 
   $('#exportBtn').onclick = () => {
@@ -1513,21 +1800,28 @@
   });
 
   /* ================= tabs + toolbar ================= */
-  $$('.tabs button').forEach(b => b.onclick = () => {
-    $$('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-    $$('.view').forEach(v => v.classList.toggle('on', v.id === `view-${b.dataset.tab}`));
-    if (b.dataset.tab === 'form') syncForm();
-    else if (pending) input.focus();
-  });
+  // Chat | Edit | Preview (Preview only exists on phones; on computers the page is always visible)
+  const showTab = tab => {
+    $$('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === tab));
+    document.body.classList.toggle('m-preview', tab === 'preview');
+    if (tab !== 'preview') $$('.view').forEach(v => v.classList.toggle('on', v.id === `view-${tab}`));
+    if (tab === 'form') syncForm();
+    if (tab === 'preview') { requestAnimationFrame(fitPaper); warmPdf(); }
+    else if (tab === 'chat' && pending && !isPhone()) input.focus();
+  };
+  $$('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
   $('#printBtn').onclick = () => download();
+  $('#waBtn').onclick = () => shareWhatsApp();
   $('#docSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { docView = b.dataset.d; render(); } });
-  $('#newBtn').onclick = () => { $$('.tabs button')[0].click(); startChat(true); };
+  $('#newBtn').onclick = () => { showTab('chat'); startChat(true); };
 
   const fitPaper = () => {
     const stage = $('.stage'), paper = $('#paper');
+    if (!stage.clientWidth) return;
     paper.style.zoom = '';
-    const avail = stage.clientWidth - 48, w = paper.offsetWidth;
-    if (w > avail && avail > 200) paper.style.zoom = (avail / w).toFixed(3);
+    const cs = getComputedStyle(stage);
+    const avail = stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2, w = paper.offsetWidth;
+    if (w > avail && avail > 120) paper.style.zoom = (avail / w).toFixed(3);
   };
   window.addEventListener('resize', fitPaper);
 
