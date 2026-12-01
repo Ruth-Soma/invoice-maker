@@ -4,9 +4,11 @@ A free invoice and receipt maker that runs in your browser. It's one HTML file: 
 
 ![Invoice Maker: chat on the left, invoice on the right](docs/invoice.png)
 
+**Use it online: https://ruth-soma.github.io/invoice-maker/**
+
 ## Quick start
 
-1. Download [`index.html`](index.html), or clone this repo.
+1. Open the [online version](https://ruth-soma.github.io/invoice-maker/), or download [`index.html`](index.html) to use it offline.
 2. Open it in Chrome, Edge, Safari or Firefox.
 3. Answer the questions: your business, the client, the items, discount, VAT and shipping.
 4. Click **Download PDF**, then pick **Save as PDF** in the print window.
@@ -30,7 +32,9 @@ The next time you open it, pick your business from the list and choose **Yes, us
 
 ## Where your data lives
 
-Everything is saved in your browser's local storage on your computer. Nothing is uploaded anywhere.
+Everything is saved in your browser's local storage on your computer, including when you use the online version. Nothing is uploaded anywhere.
+
+The online version and a downloaded copy keep separate data. To move your businesses and invoices between them, use **Export backup** in one and **Import backup** in the other.
 
 That means:
 
