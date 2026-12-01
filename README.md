@@ -34,12 +34,12 @@ The next time you open it, pick your business from the list and choose **Yes, us
 
 Everything is saved in your browser's local storage on your computer, including when you use the online version. Nothing is uploaded anywhere.
 
-The online version and a downloaded copy keep separate data. To move your businesses and invoices between them, use **Export backup** in one and **Import backup** in the other.
-
 That means:
 
 - Use the same browser each time, or your saved businesses won't be there.
 - Clearing your browser's site data clears your invoices. Use **Edit → Backup → Export backup** now and then.
+
+The online version and a downloaded copy keep separate data. To move your businesses and invoices between them, use **Export backup** in one and **Import backup** in the other.
 
 ## Tips
 
